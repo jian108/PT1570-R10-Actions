@@ -529,7 +529,7 @@ jobs:
         working-directory: /mnt/build_wrt
         
         shell: bash
-       　run: |
+               run: |
           set -euo pipefail
 
           echo "========== Prepare kernel headers =========="
