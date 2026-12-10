@@ -8,32 +8,38 @@ FEED="${2:?missing daeuniverse feed path}"
 OUT="${TOPDIR}/.honk-btf"
 mkdir -p "${OUT}"
 
-# target/linux/prepare must have generated this kernel header tree first.
-# Only search the actual target Linux kernel build directory.
-# Do not accidentally select host tools such as U-Boot.
+# Find the actual RTL9617C Linux kernel headers.
+# Do not use -type f because autoconf.h may be a symlink.
 KDIR=""
 
 while IFS= read -r header; do
-  candidate="${header%/include/generated/autoconf.h}"
+  case "${header}" in
+    "${TOPDIR}"/build_dir/target-*/linux-*/linux-*/include/generated/autoconf.h)
+      candidate="${header%/include/generated/autoconf.h}"
 
-  if [[ -f "${candidate}/include/linux/kconfig.h" ]]; then
-    KDIR="${candidate}"
-    break
-  fi
+      if [[ -f "${candidate}/include/linux/kconfig.h" ]]; then
+        KDIR="${candidate}"
+        break
+      fi
+      ;;
+  esac
 done < <(
   find "${TOPDIR}/build_dir" \
-    -type f \
-    -path "${TOPDIR}/build_dir/target-*/linux-*/linux-*/include/generated/autoconf.h" \
-    | sort
+    -path '*/include/generated/autoconf.h' \
+    -print | sort
 )
 
-[[ -n "${KDIR}" ]] || {
+if [[ -z "${KDIR}" ]]; then
   echo "::error::Target Linux kernel headers not found"
-  echo "Expected path: build_dir/target-*/linux-*/linux-*/"
-  find "${TOPDIR}/build_dir/target-"* -maxdepth 5 \
-    -type f -name autoconf.h 2>/dev/null || true
+  echo "========== Available autoconf.h files =========="
+  find "${TOPDIR}/build_dir" \
+    -path '*/include/generated/autoconf.h' \
+    -print || true
+  echo "========== Target Linux directories =========="
+  find "${TOPDIR}/build_dir" \
+    -maxdepth 4 -type d -name 'linux-*' -print || true
   exit 1
-}
+fi
 
 echo "Selected Linux kernel headers: ${KDIR}"
 
@@ -51,10 +57,6 @@ export STAGING_DIR STAGING_DIR_HOST="${TOPDIR}/staging_dir/host"
 export PATH="${TOOLCHAIN_BIN}:${PATH}"
 
 KERNEL_RELEASE=""
-
-# 优先读取内核实际生成的版本文件
-if [[ -f "${KDIR}/include/config/kernel.release" ]]; then
-  KERNEL_RELEASE=""
 
 if [[ -f "${KDIR}/include/config/kernel.release" ]]; then
   KERNEL_RELEASE="$(cat "${KDIR}/include/config/kernel.release")"
