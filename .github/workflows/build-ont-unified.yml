@@ -527,11 +527,17 @@ jobs:
       - name: Prepare kernel headers and generate PT1570-R10 BTF
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
         working-directory: /mnt/build_wrt
+        
+        shell: bash
         run: |
           set -euo pipefail
+
+          echo "========== Prepare kernel headers =========="
           make target/linux/prepare
-          bash "$GITHUB_WORKSPACE/scripts/build-pt1570-honk-btf.sh" \\
-            /mnt/build_wrt "$GITHUB_WORKSPACE/daeuniverse-openwrt-packages"
+
+          echo "========== Generate PT1570-R10 BTF =========="
+          bash "$GITHUB_WORKSPACE/scripts/build-pt1570-honk-btf.sh" "/mnt/build_wrt" "$GITHUB_WORKSPACE/daeuniverse-openwrt-packages"
+
 
       - name: Save toolchain / build cache
         if: ${{ !cancelled() && !inputs.test_only }}
