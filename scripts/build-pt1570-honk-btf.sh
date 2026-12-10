@@ -57,10 +57,10 @@ if [[ -z "${KERNEL_RELEASE}" ]]; then
   echo "Target subtarget: ${SUBTARGET}"
 
   KERNEL_RELEASE="$(
-    make -s -C "${TOPDIR}/target/linux" \
-      DUMP=1 TARGET_BUILD=1 SUBTARGET="${SUBTARGET}" 2>/dev/null |
-      awk -F': ' '$1 == "Linux-Version" { print $2; exit }'
-  )"
+  make -s -C "${TOPDIR}/target/linux/rtl9617c" \
+    DUMP=1 SUBTARGET="${SUBTARGET}" 2>/dev/null |
+    awk -F': ' '$1 == "Linux-Version" { print $2; exit }'
+)"
 fi
 
 [[ -n "${KERNEL_RELEASE}" ]] || {
