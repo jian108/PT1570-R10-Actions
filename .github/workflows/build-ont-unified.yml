@@ -444,14 +444,43 @@ jobs:
       - name: Read pinned Honk Rust toolchains
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
         id: honk-toolchains
+        
         run: |
           set -euo pipefail
+
           SRC="$GITHUB_WORKSPACE/daeuniverse-openwrt-packages/honk/src"
-          stable=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$SRC/rust-toolchain.toml" | head -n1)
-          ebpf=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$SRC/crates/honk-ebpf/rust-toolchain.toml" | head -n1)
-          [ -n "$stable" ] && [ -n "$ebpf" ] || { echo "::error::Cannot read pinned Rust toolchains"; exit 1; }
+
+          STABLE_FILE="$SRC/rust-toolchain.toml"
+          EBPF_FILE="$SRC/crates/honk-ebpf/rust-toolchain.toml"
+
+          test -f "$STABLE_FILE" || {
+            echo "::error::Missing $STABLE_FILE"
+            exit 1
+          }
+
+          test -f "$EBPF_FILE" || {
+            echo "::error::Missing $EBPF_FILE"
+            exit 1
+          }
+
+          stable=$(awk -F'"' '/^[[:space:]]*channel[[:space:]]*=/ {print $2; exit}' "$STABLE_FILE")
+          ebpf=$(awk -F'"' '/^[[:space:]]*channel[[:space:]]*=/ {print $2; exit}' "$EBPF_FILE")
+
+          if [ -z "$stable" ] || [ -z "$ebpf" ]; then
+            echo "::error::Cannot read pinned Rust toolchains"
+            echo "========== stable rust-toolchain.toml =========="
+            cat "$STABLE_FILE"
+            echo "========== eBPF rust-toolchain.toml =========="
+            cat "$EBPF_FILE"
+            exit 1
+          fi
+
           echo "stable=$stable" >> "$GITHUB_OUTPUT"
           echo "ebpf=$ebpf" >> "$GITHUB_OUTPUT"
+
+          echo "Stable Rust toolchain: $stable"
+          echo "eBPF Rust toolchain: $ebpf"
+
 
       - name: Install Honk Rust stable toolchain
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
