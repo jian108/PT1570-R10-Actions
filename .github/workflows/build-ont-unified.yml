@@ -652,10 +652,13 @@ jobs:
           grep -aq 'index.html' "$ROOT/usr/bin/honk-core" || {
             echo "::error::honk-core does not contain the embedded Doona UI"; exit 1;
           }
-          find "$ROOT" -type f -iname '*honk*' | grep -q . || {
-            echo "::error::LuCI Honk files are missing"; exit 1;
+          [ -s "$ROOT/www/luci-static/resources/view/honk/main.js" ] || {
+            echo "::error::LuCI Honk view is missing"; exit 1;
           }
-          echo "  OK   Honk core + detached BTF + embedded Doona + LuCI files"
+          [ -s "$ROOT/usr/share/luci/menu.d/luci-app-honk.json" ] || {
+            echo "::error::LuCI Honk menu entry is missing"; exit 1;
+          }
+          echo "  OK   Honk core + detached BTF + embedded Doona + LuCI menu/view"
 
       - name: Upload firmware
         if: ${{ !inputs.test_only }}
