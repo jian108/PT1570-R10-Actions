@@ -106,7 +106,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: daeuniverse/openwrt-packages
-          ref: main
+          ref: 2feceaca37f9f54754a95a574a86220f508854ac
           path: daeuniverse-openwrt-packages
 
       - name: Checkout pinned honk source
