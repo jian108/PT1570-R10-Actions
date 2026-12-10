@@ -58,7 +58,9 @@ if [[ -z "${KERNEL_RELEASE}" ]]; then
 
   KERNEL_RELEASE="$(
   make -s -C "${TOPDIR}/target/linux/rtl9617c" \
-    DUMP=1 SUBTARGET="${SUBTARGET}" 2>/dev/null |
+    TOPDIR="${TOPDIR}" \
+    DUMP=1 \
+    SUBTARGET="${SUBTARGET}" |
     awk -F': ' '$1 == "Linux-Version" { print $2; exit }'
 )"
 fi
