@@ -9,19 +9,33 @@ OUT="${TOPDIR}/.honk-btf"
 mkdir -p "${OUT}"
 
 # target/linux/prepare must have generated this kernel header tree first.
+# Only search the actual target Linux kernel build directory.
+# Do not accidentally select host tools such as U-Boot.
 KDIR=""
+
 while IFS= read -r header; do
   candidate="${header%/include/generated/autoconf.h}"
+
   if [[ -f "${candidate}/include/linux/kconfig.h" ]]; then
     KDIR="${candidate}"
     break
   fi
-done < <(find "${TOPDIR}/build_dir" -type f -path '*/include/generated/autoconf.h' | sort)
+done < <(
+  find "${TOPDIR}/build_dir" \
+    -type f \
+    -path "${TOPDIR}/build_dir/target-*/linux-*/linux-*/include/generated/autoconf.h" \
+    | sort
+)
 
 [[ -n "${KDIR}" ]] || {
-  echo "::error::Prepared kernel headers not found; run make target/linux/prepare first"
+  echo "::error::Target Linux kernel headers not found"
+  echo "Expected path: build_dir/target-*/linux-*/linux-*/"
+  find "${TOPDIR}/build_dir/target-"* -maxdepth 5 \
+    -type f -name autoconf.h 2>/dev/null || true
   exit 1
 }
+
+echo "Selected Linux kernel headers: ${KDIR}"
 
 CROSS_GCC="$(find "${TOPDIR}"/staging_dir/toolchain-*/bin -maxdepth 1 \
   -type f -name '*-openwrt-linux-musl-gcc' | head -n1)"
@@ -40,35 +54,24 @@ KERNEL_RELEASE=""
 
 # 优先读取内核实际生成的版本文件
 if [[ -f "${KDIR}/include/config/kernel.release" ]]; then
+  KERNEL_RELEASE=""
+
+if [[ -f "${KDIR}/include/config/kernel.release" ]]; then
   KERNEL_RELEASE="$(cat "${KDIR}/include/config/kernel.release")"
 elif [[ -f "${KDIR}/include/generated/utsrelease.h" ]]; then
-  KERNEL_RELEASE="$(sed -n 's/^#define UTS_RELEASE "\(.*\)"$/\1/p' "${KDIR}/include/generated/utsrelease.h")"
-fi
-
-# 如果版本文件不存在，从 OpenWrt target metadata 获取版本
-if [[ -z "${KERNEL_RELEASE}" ]]; then
-  SUBTARGET="$(sed -n 's/^CONFIG_TARGET_SUBTARGET="\([^"]*\)"/\1/p' "${TOPDIR}/.config")"
-
-  if [[ -z "${SUBTARGET}" ]]; then
-    echo "::error::Cannot determine OpenWrt target subtarget"
-    exit 1
-  fi
-
-  echo "Target subtarget: ${SUBTARGET}"
-
   KERNEL_RELEASE="$(
-  make -s -C "${TOPDIR}/target/linux/rtl9617c" \
-    TOPDIR="${TOPDIR}" \
-    DUMP=1 \
-    SUBTARGET="${SUBTARGET}" |
-    awk -F': ' '$1 == "Linux-Version" { print $2; exit }'
-)"
+    sed -n 's/^#define UTS_RELEASE "\(.*\)"$/\1/p' \
+      "${KDIR}/include/generated/utsrelease.h"
+  )"
 fi
 
-[[ -n "${KERNEL_RELEASE}" ]] || {
-  echo "::error::Cannot determine kernel release from generated headers or OpenWrt target metadata"
+if [[ -z "${KERNEL_RELEASE}" || "${KERNEL_RELEASE}" == "<"* ]]; then
+  echo "::error::Cannot determine real Linux kernel release"
+  echo "KDIR=${KDIR}"
+  ls -la "${KDIR}/include/config/" 2>/dev/null || true
+  ls -la "${KDIR}/include/generated/" 2>/dev/null || true
   exit 1
-}
+fi
 
 echo "Resolved kernel release: ${KERNEL_RELEASE}"
 
