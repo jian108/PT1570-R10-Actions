@@ -524,9 +524,28 @@ jobs:
           "$CARGO_BIN/bpf-linker" --version
 
 
-      - name: Prepare kernel headers and generate PT1570-R10 BTF
+      
+      - name: Prepare kernel and generate PT1570-R10 BTF
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
-        working-directory: /mnt/build_wrt
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "========== Prepare kernel headers =========="
+          make target/linux/prepare
+
+          echo "========== Compile target kernel =========="
+          make target/linux/compile -j4
+
+          echo "========== Locate kernel release =========="
+          find /mnt/build_wrt/build_dir -type f \
+            \( -path '*/include/config/kernel.release' \
+            -o -path '*/include/generated/utsrelease.h' \) \
+            -print
+
+          echo "========== Generate PT1570-R10 BTF =========="
+          bash "$GITHUB_WORKSPACE/scripts/build-pt1570-honk-btf.sh" "/mnt/build_wrt" "$GITHUB_WORKSPACE/daeuniverse-openwrt-packages"
+
         
         shell: bash
         run: |
