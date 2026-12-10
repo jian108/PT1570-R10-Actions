@@ -21,6 +21,16 @@ trap '
   fi
 ' EXIT
 
+# PT1570-R10 optionally adds the daeuniverse feed from the workflow checkout.
+# It is deliberately absent from H10-CU builds unless that checkout exists.
+DAE_FEED="${GITHUB_WORKSPACE:-}/daeuniverse-openwrt-packages"
+if [ -d "${DAE_FEED}/honk" ]; then
+  if ! grep -q '^src-link daeuniverse ' feeds.conf.default; then
+    printf 'src-link daeuniverse %s\\n' "${DAE_FEED}" >> feeds.conf.default
+  fi
+  echo "  enabled local daeuniverse feed: ${DAE_FEED}"
+fi
+
 echo "STEP: feeds update -a"
 ./scripts/feeds update -a
 echo "STEP: drop unused video feed"
