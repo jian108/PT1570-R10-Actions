@@ -37,12 +37,38 @@ export STAGING_DIR STAGING_DIR_HOST="${TOPDIR}/staging_dir/host"
 export PATH="${TOOLCHAIN_BIN}:${PATH}"
 
 KERNEL_RELEASE=""
+
+# 优先读取内核实际生成的版本文件
 if [[ -f "${KDIR}/include/config/kernel.release" ]]; then
   KERNEL_RELEASE="$(cat "${KDIR}/include/config/kernel.release")"
 elif [[ -f "${KDIR}/include/generated/utsrelease.h" ]]; then
   KERNEL_RELEASE="$(sed -n 's/^#define UTS_RELEASE "\(.*\)"$/\1/p' "${KDIR}/include/generated/utsrelease.h")"
 fi
-[[ -n "${KERNEL_RELEASE}" ]] || { echo "::error::Cannot determine kernel release"; exit 1; }
+
+# 如果版本文件不存在，从 OpenWrt target metadata 获取版本
+if [[ -z "${KERNEL_RELEASE}" ]]; then
+  SUBTARGET="$(sed -n 's/^CONFIG_TARGET_SUBTARGET="\([^"]*\)"/\1/p' "${TOPDIR}/.config")"
+
+  if [[ -z "${SUBTARGET}" ]]; then
+    echo "::error::Cannot determine OpenWrt target subtarget"
+    exit 1
+  fi
+
+  echo "Target subtarget: ${SUBTARGET}"
+
+  KERNEL_RELEASE="$(
+    make -s -C "${TOPDIR}/target/linux" \
+      DUMP=1 TARGET_BUILD=1 SUBTARGET="${SUBTARGET}" 2>/dev/null |
+      awk -F': ' '$1 == "Linux-Version" { print $2; exit }'
+  )"
+fi
+
+[[ -n "${KERNEL_RELEASE}" ]] || {
+  echo "::error::Cannot determine kernel release from generated headers or OpenWrt target metadata"
+  exit 1
+}
+
+echo "Resolved kernel release: ${KERNEL_RELEASE}"
 
 echo "Kernel headers: ${KDIR}"
 echo "Kernel release: ${KERNEL_RELEASE}"
