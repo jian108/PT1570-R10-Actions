@@ -100,6 +100,24 @@ jobs:
         with:
           fetch-depth: 1
 
+      # Honk/Doona is enabled only for the PT1570-R10 profile.
+      - name: Checkout daeuniverse OpenWrt package feed
+        if: ${{ matrix.board == 'pt1570-r10' }}
+        uses: actions/checkout@v5
+        with:
+          repository: daeuniverse/openwrt-packages
+          ref: main
+          path: daeuniverse-openwrt-packages
+
+      - name: Checkout pinned honk source
+        if: ${{ matrix.board == 'pt1570-r10' }}
+        uses: actions/checkout@v5
+        with:
+          repository: daeuniverse/honk
+          ref: v0.1.0-beta.7
+          fetch-depth: 0
+          path: daeuniverse-openwrt-packages/honk/src
+
       - name: Resolve board parameters
         id: board
         run: |
@@ -393,6 +411,66 @@ jobs:
             echo "TOOLCHAIN_SERIAL_OK=True"
           fi
 
+      # Build the exact detached BTF for the kernel that this R10 image will run.
+      # Honk needs Linux >= 6.12; this PT1570 tree uses the 6.18 series.
+      - name: Install Honk and BTF host dependencies
+        if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \\
+            clang llvm libbpf-dev pkg-config cmake libclang-dev zstd dwarves
+
+      - name: Read pinned Honk Rust toolchains
+        if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
+        id: honk-toolchains
+        run: |
+          set -euo pipefail
+          SRC="$GITHUB_WORKSPACE/daeuniverse-openwrt-packages/honk/src"
+          stable=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$SRC/rust-toolchain.toml" | head -n1)
+          ebpf=$(sed -n 's/^channel[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$SRC/crates/honk-ebpf/rust-toolchain.toml" | head -n1)
+          [ -n "$stable" ] && [ -n "$ebpf" ] || { echo "::error::Cannot read pinned Rust toolchains"; exit 1; }
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+          echo "ebpf=$ebpf" >> "$GITHUB_OUTPUT"
+
+      - name: Install Honk Rust stable toolchain
+        if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.honk-toolchains.outputs.stable }}
+          target: aarch64-unknown-linux-musl
+
+      - name: Install Honk Rust nightly eBPF toolchain
+        if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.honk-toolchains.outputs.ebpf }}
+          components: rust-src, llvm-tools
+
+      - name: Install pinned bpf-linker
+        if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
+        working-directory: /mnt/build_wrt
+        run: |
+          set -euo pipefail
+          source "$GITHUB_WORKSPACE/daeuniverse-openwrt-packages/honk/src/.github/ci/pins.env"
+          CARGO_BIN="${CARGO_HOME:-$HOME/.cargo}/bin"
+          mkdir -p "$CARGO_BIN"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bpf-linker.tar.zst" \\
+            "https://github.com/aya-rs/bpf-linker/releases/download/v${BPF_LINKER_VERSION}/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
+          echo "${BPF_LINKER_SHA256}  $RUNNER_TEMP/bpf-linker.tar.zst" | sha256sum -c -
+          zstd -dc "$RUNNER_TEMP/bpf-linker.tar.zst" | tar -xf - -C "$CARGO_BIN"
+          echo "$CARGO_BIN" >> "$GITHUB_PATH"
+          bpf-linker --version
+
+      - name: Prepare kernel headers and generate PT1570-R10 BTF
+        if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
+        working-directory: /mnt/build_wrt
+        run: |
+          set -euo pipefail
+          make target/linux/prepare
+          bash "$GITHUB_WORKSPACE/scripts/build-pt1570-honk-btf.sh" \\
+            /mnt/build_wrt "$GITHUB_WORKSPACE/daeuniverse-openwrt-packages"
+
       - name: Save toolchain / build cache
         if: ${{ !cancelled() && !inputs.test_only }}
         uses: actions/cache/save@v6
@@ -549,6 +627,25 @@ jobs:
           echo "FW_SHA256=$(sha256sum "$GITHUB_WORKSPACE/artifact/${BOARD}-sysupgrade.itb" | cut -d' ' -f1)" >> "$GITHUB_ENV"
           echo "===== artifact (sysupgrade only) ====="
           ls -lh "$GITHUB_WORKSPACE/artifact"
+
+      - name: Verify Honk + Doona in PT1570-R10 image
+        if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
+        working-directory: /mnt/build_wrt
+        run: |
+          set -euo pipefail
+          ROOT=$(find build_dir -maxdepth 3 -type d -name 'root-rtl9617c*' | head -n1)
+          [ -n "$ROOT" ] || { echo "::error::PT1570 rootfs directory not found"; exit 1; }
+          for f in usr/bin/honk-core etc/init.d/honk etc/config/honk etc/honk/config.dae usr/lib/debug/boot/vmlinux; do
+            [ -s "$ROOT/$f" ] || { echo "::error::Honk image missing $f"; exit 1; }
+            echo "  OK   $f"
+          done
+          grep -aq 'index.html' "$ROOT/usr/bin/honk-core" || {
+            echo "::error::honk-core does not contain the embedded Doona UI"; exit 1;
+          }
+          find "$ROOT" -type f -iname '*honk*' | grep -q . || {
+            echo "::error::LuCI Honk files are missing"; exit 1;
+          }
+          echo "  OK   Honk core + detached BTF + embedded Doona + LuCI files"
 
       - name: Upload firmware
         if: ${{ !inputs.test_only }}
