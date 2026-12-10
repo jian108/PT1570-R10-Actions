@@ -333,6 +333,16 @@ jobs:
               || { echo "ERROR: $sym dropped after defconfig" >&2; exit 1; }
             echo "  OK   $sym"
           done
+          if [ "$BOARD" = "pt1570-r10" ]; then
+            for sym in honk luci-app-honk luci-lib-daeuniverse luci-i18n-daeuniverse-zh-cn \
+                       vmlinux-btf libstdcpp v2ray-geoip v2ray-geosite \
+                       kmod-veth kmod-sched-core kmod-sched-bpf \
+                       kmod-nft-core kmod-nft-queue kmod-nfnetlink-queue kmod-nf-conntrack; do
+              grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
+                || { echo "ERROR: Honk dependency ${sym} was dropped by defconfig" >&2; exit 1; }
+              echo "  OK   Honk package: ${sym}"
+            done
+          fi
           grep -q '^CONFIG_PACKAGE_luci-app-rtl9617c-qos=y$' .config \
             && { echo "ERROR: QoS v1 与 v2 CONFLICTS，必须关闭 v1" >&2; exit 1; } || true
           grep -q "zonename='Asia/Shanghai'" package/base-files/files/bin/config_generate \
