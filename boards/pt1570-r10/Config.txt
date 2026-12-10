@@ -73,3 +73,23 @@ CONFIG_PACKAGE_wifi-scripts=y
 CONFIG_WIFI_SCRIPTS_UCODE=y
 CONFIG_PACKAGE_iw=y
 CONFIG_PACKAGE_wireless-tools=y
+
+# ==================== Honk + Doona (PT1570-R10 only) ====================
+# Honk uses CO-RE eBPF and therefore needs a detached BTF blob generated from
+# this exact 6.18 kernel's prepared headers by the Actions workflow.
+CONFIG_PACKAGE_honk=y
+CONFIG_PACKAGE_luci-app-honk=y
+CONFIG_PACKAGE_luci-lib-daeuniverse=y
+CONFIG_PACKAGE_luci-i18n-daeuniverse-zh-cn=y
+CONFIG_PACKAGE_vmlinux-btf=y
+CONFIG_PACKAGE_libstdcpp=y
+CONFIG_PACKAGE_v2ray-geoip=y
+CONFIG_PACKAGE_v2ray-geosite=y
+# Honk datapath and NFQUEUE staging dependencies.
+CONFIG_PACKAGE_kmod-veth=y
+CONFIG_PACKAGE_kmod-sched-core=y
+CONFIG_PACKAGE_kmod-sched-bpf=y
+CONFIG_PACKAGE_kmod-nft-core=y
+CONFIG_PACKAGE_kmod-nft-queue=y
+CONFIG_PACKAGE_kmod-nfnetlink-queue=y
+CONFIG_PACKAGE_kmod-nf-conntrack=y
