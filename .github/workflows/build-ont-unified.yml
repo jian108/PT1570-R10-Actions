@@ -496,20 +496,33 @@ jobs:
           toolchain: ${{ steps.honk-toolchains.outputs.ebpf }}
           components: rust-src, llvm-tools
 
+      
       - name: Install pinned bpf-linker
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
-        working-directory: /mnt/build_wrt
+        shell: bash
         run: |
           set -euo pipefail
+
           source "$GITHUB_WORKSPACE/daeuniverse-openwrt-packages/honk/src/.github/ci/pins.env"
+
           CARGO_BIN="${CARGO_HOME:-$HOME/.cargo}/bin"
           mkdir -p "$CARGO_BIN"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bpf-linker.tar.zst" \\
+
+          echo "BPF_LINKER_VERSION=$BPF_LINKER_VERSION"
+          echo "Downloading pinned bpf-linker..."
+
+          curl -fsSL --retry 3 \
+            -o "$RUNNER_TEMP/bpf-linker.tar.zst" \
             "https://github.com/aya-rs/bpf-linker/releases/download/v${BPF_LINKER_VERSION}/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
+
           echo "${BPF_LINKER_SHA256}  $RUNNER_TEMP/bpf-linker.tar.zst" | sha256sum -c -
+
           zstd -dc "$RUNNER_TEMP/bpf-linker.tar.zst" | tar -xf - -C "$CARGO_BIN"
+
           echo "$CARGO_BIN" >> "$GITHUB_PATH"
-          bpf-linker --version
+
+          "$CARGO_BIN/bpf-linker" --version
+
 
       - name: Prepare kernel headers and generate PT1570-R10 BTF
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
