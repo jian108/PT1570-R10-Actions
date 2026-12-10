@@ -423,13 +423,23 @@ jobs:
 
       # Build the exact detached BTF for the kernel that this R10 image will run.
       # Honk needs Linux >= 6.12; this PT1570 tree uses the 6.18 series.
+      
       - name: Install Honk and BTF host dependencies
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
+        shell: bash
         run: |
           set -euo pipefail
+
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \\
-            clang llvm libbpf-dev pkg-config cmake libclang-dev zstd dwarves
+
+          sudo apt-get install -y --no-install-recommends clang llvm libbpf-dev pkg-config cmake libclang-dev zstd dwarves
+
+          echo "========== Host dependency versions =========="
+          clang --version
+          llvm-config --version
+          pahole --version
+          pkg-config --modversion libbpf
+
 
       - name: Read pinned Honk Rust toolchains
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
