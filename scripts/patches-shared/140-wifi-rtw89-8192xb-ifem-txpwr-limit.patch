@@ -16,10 +16,24 @@ helper to iFEM and caps the reused RFE54 by-rate table at 20 dBm.
 
 Single shared copy for both rtw89 boards; do not duplicate under boards/.
 
+
 --- a/drivers/net/wireless/realtek/rtw89/core.h
 +++ b/drivers/net/wireless/realtek/rtw89/core.h
-@@ -8119,13 +8119,23 @@ static inline bool rtw89_is_ap_fw(struct rtw89_dev *rtwdev)
- static inline bool rtw89_is_ap_fw(struct rtw89_dev *rtwdev)
+@@ -8129,6 +8129,14 @@ static inline bool rtw89_is_ap_fw(struct rtw89_dev *rtwdev)
+ {
+ 	return rtwdev->variant && rtwdev->variant->ap_fw;
+ }
+ 
++/* RTL8192XB AP-FW iFEM boards (rfe-type 50, e.g. PT1570-R10 / H10-CU
++ * 2.4G) need the AP-FW by-rate cap and vendor limit-table handling.
++ */
++static inline bool rtw89_is_8192xb_ifem(struct rtw89_dev *rtwdev)
++{
++	return rtwdev->chip->chip_id == RTL8192XB &&
++	       rtwdev->efuse.rfe_type == 50;
++}
++
+ static inline bool rtw89_ap_fw_use_byr_txpwr(struct rtw89_dev *rtwdev)
  {
  	return rtwdev->variant && rtwdev->variant->ap_fw;
  }
