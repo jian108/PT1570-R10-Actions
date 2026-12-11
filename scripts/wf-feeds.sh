@@ -21,6 +21,16 @@ trap '
   fi
 ' EXIT
 
+# PT1570-R10 optionally adds the daeuniverse feed from the workflow checkout.
+# It is deliberately absent from H10-CU builds unless that checkout exists.
+DAE_FEED="${GITHUB_WORKSPACE:-}/daeuniverse-openwrt-packages"
+if [ -d "${DAE_FEED}/honk" ]; then
+  if ! grep -q '^src-link daeuniverse ' feeds.conf.default; then
+    printf 'src-link daeuniverse %s\n' "${DAE_FEED}" >> feeds.conf.default
+  fi
+  echo "  enabled local daeuniverse feed: ${DAE_FEED}"
+fi
+
 echo "STEP: feeds update -a"
 ./scripts/feeds update -a
 echo "STEP: drop unused video feed"
@@ -45,6 +55,19 @@ else
 fi
 echo "STEP: feeds install -a"
 ./scripts/feeds install -a
+
+if [ -d "${DAE_FEED}/honk" ]; then
+  echo "STEP: verify daeuniverse packages are linked into buildroot"
+  for pkg in honk luci-app-honk luci-lib-daeuniverse vmlinux-btf; do
+    ./scripts/feeds install -p daeuniverse "$pkg"
+    [ -s "package/feeds/daeuniverse/$pkg/Makefile" ] || {
+      echo "::error::daeuniverse package $pkg was not linked into package/feeds/daeuniverse"
+      exit 1
+    }
+    echo "  OK   daeuniverse package linked: $pkg"
+  done
+fi
+
 echo "STEP: fix feed file permissions"
 chmod -R go-w feeds/luci feeds/packages 2>/dev/null || true
 find feeds/luci -path '*/root/usr/share/rpcd/ucode/*' -type f -exec chmod 0755 {} + 2>/dev/null || true
