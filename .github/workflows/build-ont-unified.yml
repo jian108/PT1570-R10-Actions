@@ -489,11 +489,12 @@ jobs:
           toolchain: ${{ steps.honk-toolchains.outputs.stable }}
           target: aarch64-unknown-linux-musl
 
-      - name: Install Honk Rust nightly eBPF toolchain
+        - name: Install Honk Rust nightly eBPF toolchain
         if: ${{ !inputs.test_only && matrix.board == 'pt1570-r10' }}
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ steps.honk-toolchains.outputs.ebpf }}
+          target: aarch64-unknown-linux-musl
           components: rust-src, llvm-tools
 
       
